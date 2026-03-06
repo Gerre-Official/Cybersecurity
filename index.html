@@ -1,0 +1,1541 @@
+<!doctype html>
+<html lang="nl" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cybersecurity E-Learning</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="/_sdk/data_sdk.js"></script>
+  <style>
+    * { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif; }
+    html, body { height: 100%; }
+    .fade-in { animation: fadeIn 0.4s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    .btn-primary { transition: all 0.2s ease; }
+    .btn-primary:hover { transform: scale(1.02); }
+  </style>
+  <style>body { box-sizing: border-box; }</style>
+ </head>
+ <body class="h-full bg-slate-50 overflow-hidden">
+  <div id="app" class="w-full h-full flex flex-col"></div>
+  <script>
+    // CONFIG
+    const defaultConfig = {
+      main_title: "Cybersecurity voor Gemeenteambtenaren",
+      gemeente_naam: "Gemeente Londerzeel",
+      welcome_text: "Leer jezelf en je gemeente beschermen tegen cyberdreigingen"
+    };
+
+    let config = { ...defaultConfig };
+    let appState = 'welcome'; // welcome | choice | learn | module | test | results | certificate
+    let currentUser = null;
+    let currentModule = null;
+    let testSession = null;
+
+    // VRAAGENPOOLS (8 modules, elk met veel vragen)
+    const questionPools = {
+      1: [
+        { q: "Hoeveel % van cyberincidenten begint met menselijk handelen?", opts: ["70-75%", "50-55%", "85-95%", "30-35%"], correct: 2, fb: "85-95% van incidents begint met menselijke acties." },
+        { q: "Waarom is Londerzeel een doelwit?", opts: ["Kritieke infrastructuur", "Waardevolle burgergegevens en geldstromen", "Oud computersysteem", "Geen IT-team"], correct: 1, fb: "Gemeenten hebben gevoelige gegevens en financiële stromen." },
+        { q: "Wat is GEEN typische cyberdreiging?", opts: ["Ransomware", "Phishing", "Gebrek aan parkeerplaatsen", "Datalekken"], correct: 2, fb: "Parkeerplaatsen zijn geen cyberbedreiging." },
+        { q: "Je bent een medewerker met burgergegevens. Wat is je voornaamste verantwoordelijkheid?", opts: ["IT-systemen onderhouden", "Voorzichtig omgaan met gevoelige data", "Maandelijks backups", "IT-support waarschuwen"], correct: 1, fb: "Voorzichtigheid en beleid volgen is cruciaal." },
+        { q: "Wanneer meld je verdachte activiteit?", opts: ["Later", "DIRECT", "Morgen", "Nooit"], correct: 1, fb: "DIRECT melden is essentieel." }
+      ],
+      2: [
+        { q: "Minimale sterkte wachtwoord?", opts: ["6", "8", "12+", "4"], correct: 2, fb: "Min. 12 tekens, liever 16+." },
+        { q: "Welk wachtwoord is sterkst?", opts: ["Welkom2024!", "IkHou#Van&Wafels!42", "qwerty123", "Admin123"], correct: 1, fb: "Lange wachtzinnen zijn het sterkst." },
+        { q: "Wat is MFA?", opts: ["Methode Foutvrij", "Multifactor Authentication", "Mail For All", "Niets"], correct: 1, fb: "MFA = 2+ factoren (iets dat je weet + iets dat je hebt)." },
+        { q: "Waar bewaar je wachtwoorden?", opts: ["Post-it op scherm", "Wachtwoordmanager", "Word-document", "E-mail"], correct: 1, fb: "Wachtwoordmanager is veiligst." },
+        { q: "Hoeveel factoren MFA minimaal?", opts: ["1", "2", "3", "4"], correct: 1, fb: "Minimaal 2 factoren." }
+      ],
+      3: [
+        { q: "Wat is phishing?", opts: ["Vissen", "Gevoelige info stelen via misleiding", "Een vis", "Niets"], correct: 1, fb: "Phishing = gestolen info via misleiding." },
+        { q: "Welk waarschuwingssignaal?", opts: ["Professioneel", "DRINGEND!!! + vreemde URL + spelfouten", "Normale toon", "Niets"], correct: 1, fb: "Urgentie + fouten = phishing-signaal." },
+        { q: "Wat betekent afzender 'londerzeel-support.be'?", opts: ["Officieel", "NEPPE domein", "Zelfde ding", "Niemand weet"], correct: 1, fb: "Officieel: @londerzeel.be (NIET -support)." },
+        { q: "Hoe controleer je URL bij e-mail?", opts: ["Zomaar klikken", "Hover + check adresbalk", "Niets", "Vertrouwen"], correct: 1, fb: "Hover over links VOORDAT je klikt." },
+        { q: "Wat is smishing?", opts: ["Phishing via SMS", "Iets smakelijks", "Telefoonnummer", "Niets"], correct: 0, fb: "Smishing = SMS + phishing." }
+      ],
+      4: [
+        { q: "Wat is NOOIT ok per e-mail?", opts: ["Persberichten", "Rijksregisternummers + medisch", "Links naar SharePoint", "Agenda"], correct: 1, fb: "Gevoelige data NOOIT via gewone e-mail." },
+        { q: "Wanneer gebruik je BCC?", opts: ["Altijd", "Bij 5+ externe personen", "Nooit", "Weekends"], correct: 1, fb: "BCC = blind kopie. Niemand ziet elkaar." },
+        { q: "Risico van CC gebruiken?", opts: ["Geen", "GDPR-schending", "Sneller", "Makkelijker"], correct: 1, fb: "CC = alle zien elkaar's adressen (GDPR-probleem)." },
+        { q: "Wat is DLP?", opts: ["Download Later", "Systeem blokkeert gevoelige data", "Niets", "Software"], correct: 1, fb: "DLP blokkeert e-mails met BSN's, creditcards automatisch." },
+        { q: "Welk label voor bouwdossier?", opts: ["PUBLIEK", "VERTROUWELIJK", "INTERN", "HEEL VERTROUWELIJK"], correct: 1, fb: "Bouwdossier = VERTROUWELIJK." }
+      ],
+      5: [
+        { q: "Wat betekent GDPR?", opts: ["Global Digital", "Algemene Verordening Gegevensbescherming", "Geen Reden", "Niets"], correct: 1, fb: "GDPR = EU-regelgeving voor persoonsgegevens." },
+        { q: "Sinds wanneer GDPR?", opts: ["2010", "2018", "2023", "2025"], correct: 1, fb: "GDPR gaat in mei 2018." },
+        { q: "Boetes GDPR?", opts: ["5%", "Tot €20 miljoen", "€1000", "Niets"], correct: 1, fb: "Tot €20M of 4% omzet (wat hoger)." },
+        { q: "GDPR-principe voor data alleen nodig?", opts: ["Nee", "Minimalisatie", "Alles", "Geen idee"], correct: 1, fb: "Minimalisatie: niet meer dan nodig." },
+        { q: "Hoeveel burgerrechten?", opts: ["2", "4", "6", "8"], correct: 2, fb: "6 rechten: inzage, correctie, wissen, beperking, overdracht, bezwaar." }
+      ],
+      6: [
+        { q: "% bedrijven die AI gebruiken?", opts: ["5%", "60%+", "0%", "100%"], correct: 1, fb: "Meerderheid bedrijven gebruiken AI nu." },
+        { q: "Risico AI-tools?", opts: ["Persoonsgegevens", "Hallucinaties", "Efficiëntie", "Bias"], correct: 2, fb: "Efficiëntie is voordeel. Opslag/hallucinatie/bias zijn risico's." },
+        { q: "Mag je BSN in ChatGPT?", opts: ["Ja", "NOOIT", "Misschien", "1x"], correct: 1, fb: "NOOIT gevoelige data in publieke AI." },
+        { q: "Wat met AI-input?", opts: ["Niets", "Kan opgeslagen/gebruikt voor training", "Verwijderd", "Geheim"], correct: 1, fb: "ChatGPT kan input opslaan en gebruiken." },
+        { q: "Hoe beschermen tegen AI-leak?", opts: ["Niets", "NOOIT gevoelige data invoeren", "Hopen", "Vertrouwen"], correct: 1, fb: "NOOIT gevoelige info in AI-tools." }
+      ],
+      7: [
+        { q: "WiFi meest veilig?", opts: ["Openbare", "Mobiele data 4G/5G", "Café", "Geen"], correct: 1, fb: "Mobiele data = persoonlijk verbinding." },
+        { q: "% cyberaanvallen via openbare WiFi?", opts: ["5%", "30-40%", "1%", "0%"], correct: 1, fb: "30-40% van aanvallen daar." },
+        { q: "Wat doet VPN?", opts: ["Traag", "Versleutelt verbinding", "Niets", "Blokkeren"], correct: 1, fb: "VPN versleutelt tot Londerzeel-servers." },
+        { q: "VPN verplicht thuiswerk?", opts: ["Nee", "JA", "Soms", "Geen idee"], correct: 1, fb: "Londerzeel: VPN VERPLICHT." },
+        { q: "Thuisnetwerk beveiligen?", opts: ["Zomaar", "Sterk WiFi + WPA2/3", "Niets", "Geen"], correct: 1, fb: "Sterk wachtwoord + WPA2/WPA3." }
+      ],
+      8: [
+        { q: "Wat is incident?", opts: ["Ongeluk", "Inbreuk op vertrouwelijkheid", "Fietsenrek vol", "Niets"], correct: 1, fb: "Incident = beveiligingsinbreuk." },
+        { q: "Wanneer melden?", opts: ["Later", "DIRECT", "Morgen", "Nooit"], correct: 1, fb: "DIRECT melden essentieel." },
+        { q: "Wie meldt men EERST?", opts: ["Politie", "DPO + IT", "Burgemeester", "Collega's"], correct: 1, fb: "DPO + IT-helpdesk (beide)." },
+        { q: "% incidents NIET gemeld?", opts: ["0%", "40-60%", "5%", "1%"], correct: 1, fb: "Hoge % datalekken blijven verborgen." },
+        { q: "GDPR-meldingsplicht?", opts: ["1 week", "72 uur", "1 maand", "Nooit"], correct: 1, fb: "72 uur (3 dagen) naar autoriteiten." }
+      ]
+    };
+
+    // RENDER FUNCTIES
+    function renderWelcome() {
+      return `
+        <div class="w-full h-full bg-gradient-to-br from-sky-900 via-sky-800 to-cyan-900 p-6 flex items-center justify-center">
+          <div class="max-w-md w-full">
+            <div class="text-center mb-8">
+              <div class="w-20 h-20 bg-white/10 rounded-2xl flex items-center justify-center mx-auto mb-6">
+                <svg class="w-12 h-12 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                </svg>
+              </div>
+              <h1 class="text-3xl font-bold text-white mb-2">${config.main_title}</h1>
+              <p class="text-cyan-300">${config.gemeente_naam}</p>
+              <p class="text-slate-300 text-sm mt-2">${config.welcome_text}</p>
+            </div>
+
+            <div class="bg-white rounded-2xl p-6">
+              <label class="block text-sm font-medium text-slate-700 mb-2">Je volledige naam:</label>
+              <input type="text" id="nameInput" placeholder="Voornaam Achternaam" class="w-full px-4 py-2 border-2 border-slate-200 rounded-lg focus:border-sky-500 outline-none mb-4">
+              <button onclick="startWithName()" class="w-full bg-sky-600 text-white py-3 rounded-lg font-semibold hover:bg-sky-700">Doorgaan →</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderChoice() {
+      return `
+        <div class="w-full h-full bg-slate-50 p-6 flex items-center justify-center">
+          <div class="max-w-2xl w-full">
+            <h1 class="text-2xl font-bold text-slate-800 mb-8 text-center">Hallo ${currentUser.user_name}! 👋</h1>
+            <div class="grid md:grid-cols-2 gap-6">
+              <div class="bg-white rounded-xl shadow-lg p-8 cursor-pointer hover:shadow-xl transition-all" onclick="goLearning()">
+                <h2 class="text-2xl font-bold text-blue-600 mb-2">📚 Bijleren</h2>
+                <p class="text-slate-600 mb-4">Verken alle 8 modules in eigen tempo</p>
+                <button class="text-blue-600 font-semibold">Alles beschikbaar →</button>
+              </div>
+              <div class="bg-white rounded-xl shadow-lg p-8 cursor-pointer hover:shadow-xl transition-all" onclick="goTest()">
+                <h2 class="text-2xl font-bold text-purple-600 mb-2">🎯 Testen</h2>
+                <p class="text-slate-600 mb-4">Test je kennis met herhalingstest</p>
+                <button class="text-purple-600 font-semibold">Begin test →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderLearning() {
+      const modules = [
+        { id: 1, title: "Introductie", icon: "🛡️" },
+        { id: 2, title: "Wachtwoorden & MFA", icon: "🔐" },
+        { id: 3, title: "Phishing", icon: "🎣" },
+        { id: 4, title: "E-mail & SharePoint", icon: "📧" },
+        { id: 5, title: "GDPR & Privacy", icon: "🔒" },
+        { id: 6, title: "AI-tools", icon: "🤖" },
+        { id: 7, title: "Thuiswerk", icon: "🏠" },
+        { id: 8, title: "Incidenten", icon: "🚨" }
+      ];
+
+      const completed = modules.filter(m => currentUser[`module_${m.id}_status`] === 'Afgerond').length;
+
+      return `
+        <div class="w-full h-full flex flex-col bg-slate-50">
+          <div class="bg-white border-b p-4">
+            <div class="max-w-5xl mx-auto flex justify-between items-center">
+              <h1 class="text-2xl font-bold text-slate-800">📚 Bijleermodules</h1>
+              <button onclick="goChoice()" class="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg">← Terug</button>
+            </div>
+            <div class="max-w-5xl mx-auto mt-3">
+              <div class="w-full bg-slate-200 rounded-full h-2">
+                <div class="bg-green-500 h-2 rounded-full" style="width: ${(completed/8)*100}%"></div>
+              </div>
+              <p class="text-sm text-slate-600 mt-1">${completed}/8 afgerond</p>
+            </div>
+          </div>
+          <div class="flex-1 overflow-auto p-6">
+            <div class="max-w-5xl mx-auto grid md:grid-cols-2 gap-4">
+              ${modules.map(m => {
+                const status = currentUser[`module_${m.id}_status`];
+                const isCompleted = status === 'Afgerond';
+                return `
+                  <div class="bg-white rounded-xl shadow p-6 cursor-pointer hover:shadow-lg transition-all border-l-4 border-blue-500" onclick="openModule(${m.id})">
+                    <div class="flex justify-between items-start">
+                      <div class="flex gap-3 items-start flex-1">
+                        <span class="text-3xl">${m.icon}</span>
+                        <div>
+                          <div class="text-sm text-slate-500">Module ${m.id}</div>
+                          <h3 class="font-semibold text-slate-800">${m.title}</h3>
+                        </div>
+                      </div>
+                      <span class="text-2xl">${isCompleted ? '✅' : '⭕'}</span>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderModule() {
+      const content = getModuleContent(currentModule);
+      
+      // Module 1 heeft een verplichte video
+      if (currentModule === 1) {
+        return renderModuleWithVideo();
+      }
+
+      // Module 2 heeft een speciale test
+      if (currentModule === 2) {
+        return renderModuleWithPasswordTest();
+      }
+
+      return `
+        <div class="w-full h-full flex flex-col bg-slate-50">
+          <div class="bg-white border-b p-4 sticky top-0">
+            <div class="max-w-4xl mx-auto flex justify-between items-center">
+              <h1 class="text-xl font-bold text-slate-800">${content.title}</h1>
+              <button onclick="goLearning()" class="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg">← Terug</button>
+            </div>
+          </div>
+          <div class="flex-1 overflow-auto p-6">
+            <div class="max-w-4xl mx-auto">
+              <div class="bg-white rounded-xl shadow-lg p-8 mb-6">
+                ${content.content}
+              </div>
+              <div class="text-center">
+                <button onclick="completeModule(${currentModule})" class="px-8 py-3 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700">
+                  ✅ Module afgerond
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderModuleWithVideo() {
+      const content = getModuleContent(1);
+      
+      if (!window.module1VideoState) {
+        window.module1VideoState = { watched: false };
+      }
+
+      const state = window.module1VideoState;
+
+      return `
+        <div class="w-full h-full flex flex-col bg-slate-50">
+          <div class="bg-white border-b p-4 sticky top-0">
+            <div class="max-w-5xl mx-auto flex justify-between items-center">
+              <h1 class="text-xl font-bold text-slate-800">${content.title}</h1>
+              <button onclick="goLearning()" class="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg">← Terug</button>
+            </div>
+          </div>
+          <div class="flex-1 overflow-auto p-6">
+            <div class="max-w-5xl mx-auto">
+              <div class="bg-white rounded-xl shadow-lg p-8 mb-6">
+                ${content.content}
+              </div>
+
+              <div class="bg-blue-50 border-l-4 border-blue-500 p-6 rounded-xl mb-6">
+                <h3 class="text-xl font-bold text-blue-900 mb-4">🎬 Instructievideo</h3>
+                <p class="text-slate-700 mb-4">Kijk deze video om de introductie goed te begrijpen.</p>
+                
+                <div class="bg-white rounded-lg overflow-hidden shadow-lg mb-4">
+                  <iframe 
+                    id="module1Video"
+                    width="100%" 
+                    height="400" 
+                    src="https://www.youtube.com/embed/IY9gdCAf7Hw?si=8JWrFrRcZIspOFUH&controls=1"
+                    title="Cybersecurity Introductie"
+                    frameborder="0" 
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" 
+                    referrerpolicy="strict-origin-when-cross-origin"
+                    onended="markVideoWatched()"
+                    allowfullscreen>
+                  </iframe>
+                </div>
+
+                ${state.watched ? `
+                  <div class="bg-green-100 border-l-4 border-green-500 p-4 rounded mb-4">
+                    <p class="text-green-900 font-bold">✅ Video bekeken!</p>
+                  </div>
+                  <button onclick="completeModule(1)" class="w-full px-8 py-3 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700">
+                    ✅ Module Afgerond
+                  </button>
+                ` : `
+                  <div class="bg-amber-100 border-l-4 border-amber-500 p-4 rounded mb-4">
+                    <p class="text-amber-900 font-bold">⏱️ Video nog niet volledig bekeken</p>
+                    <p class="text-sm text-amber-800 mt-1">Kijk de video tot het einde om de module af te ronden.</p>
+                  </div>
+                  <button disabled class="w-full px-8 py-3 bg-slate-400 text-white rounded-lg font-semibold cursor-not-allowed">
+                    🔒 Wacht tot video klaar is...
+                  </button>
+                `}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderModuleWithPasswordTest() {
+      const content = getModuleContent(2);
+      let html = `
+        <div class="w-full h-full flex flex-col bg-slate-50">
+          <div class="bg-white border-b p-4 sticky top-0">
+            <div class="max-w-4xl mx-auto flex justify-between items-center">
+              <h1 class="text-xl font-bold text-slate-800">${content.title}</h1>
+              <button onclick="goLearning()" class="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg">← Terug</button>
+            </div>
+          </div>
+          <div class="flex-1 overflow-auto p-6">
+            <div class="max-w-4xl mx-auto">
+              <div class="bg-white rounded-xl shadow-lg p-8 mb-6">
+                ${content.content}
+              </div>
+      `;
+
+      if (!window.module2TestState) {
+        window.module2TestState = { stage: 'password' };
+      }
+
+      const state = window.module2TestState;
+
+      if (state.stage === 'password') {
+        html += `
+          <div class="bg-blue-50 border-l-4 border-blue-500 p-6 rounded-xl mb-6">
+            <h3 class="text-xl font-bold text-blue-900 mb-4">🎓 PRAKTIJKTEST: Sterke Wachtwoord</h3>
+            <p class="text-slate-700 mb-4">Maak je eigen wachtwoord aan dat voldoet aan de LONDERZEEL VEREISTEN:</p>
+            <ul class="text-slate-700 mb-6 space-y-1 text-sm">
+              <li>✓ Min. 14 karakters</li>
+              <li>✓ Min. 3 van de 4 types (hoofd/klein/cijfer/symbool)</li>
+              <li>✗ NIET je voor- en achternaam</li>
+              <li>✗ NIET het woord "Londerzeel"</li>
+            </ul>
+            <input type="password" id="passwordInput" placeholder="Voer je sterke wachtwoord in..." class="w-full px-4 py-3 border-2 border-slate-300 rounded-lg mb-3 focus:border-blue-500 outline-none">
+            <button onclick="validatePassword()" class="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700">
+              ✓ Controleer Wachtwoord
+            </button>
+            <div id="passwordFeedback" class="mt-4"></div>
+          </div>
+        `;
+      } else if (state.stage === 'mfa') {
+        html += `
+          <div class="bg-purple-50 border-l-4 border-purple-500 p-6 rounded-xl mb-6">
+            <h3 class="text-xl font-bold text-purple-900 mb-4">🎓 VRAAG: Wat is MFA?</h3>
+            <p class="text-slate-700 mb-4">Kies het juiste antwoord:</p>
+            <div class="space-y-3" id="mfaOptions">
+              <button onclick="answerMFA('wrong1')" class="w-full text-left p-4 border-2 border-slate-300 rounded-lg hover:border-purple-500 hover:bg-purple-50 transition-all font-medium">
+                A) Een extra wachtwoord
+              </button>
+              <button onclick="answerMFA('correct')" class="w-full text-left p-4 border-2 border-slate-300 rounded-lg hover:border-purple-500 hover:bg-purple-50 transition-all font-medium">
+                B) Minstens 2 manieren jezelf bewijzen (bijv. wachtwoord + telefoon)
+              </button>
+              <button onclick="answerMFA('wrong2')" class="w-full text-left p-4 border-2 border-slate-300 rounded-lg hover:border-purple-500 hover:bg-purple-50 transition-all font-medium">
+                C) Software die wachtwoorden controleert
+              </button>
+              <button onclick="answerMFA('wrong3')" class="w-full text-left p-4 border-2 border-slate-300 rounded-lg hover:border-purple-500 hover:bg-purple-50 transition-all font-medium">
+                D) Een type firewall
+              </button>
+            </div>
+            <div id="mfaFeedback" class="mt-4"></div>
+          </div>
+        `;
+      }
+
+      html += `
+            </div>
+          </div>
+        </div>
+      `;
+      return html;
+    }
+
+    function renderTest() {
+      if (!testSession) {
+        testSession = {
+          questions: getAllTestQuestions(),
+          currentIndex: 0,
+          answers: [],
+          moduleScores: {}
+        };
+      }
+
+      const q = testSession.questions[testSession.currentIndex];
+      const progress = ((testSession.currentIndex + 1) / testSession.questions.length * 100);
+
+      if (!q) {
+        return renderResults();
+      }
+
+      return `
+        <div class="w-full h-full flex flex-col bg-slate-50">
+          <div class="bg-white border-b p-4">
+            <div class="max-w-3xl mx-auto">
+              <div class="flex justify-between items-center mb-2">
+                <h1 class="font-bold text-slate-800">🎓 Test</h1>
+                <span class="text-sm text-slate-500">Vraag ${testSession.currentIndex + 1}/${testSession.questions.length}</span>
+              </div>
+              <div class="w-full bg-slate-200 rounded-full h-2">
+                <div class="bg-purple-600 h-2 rounded-full" style="width: ${progress}%"></div>
+              </div>
+            </div>
+          </div>
+          <div class="flex-1 overflow-auto p-6 flex items-center justify-center">
+            <div class="max-w-2xl w-full">
+              <div class="bg-white rounded-xl shadow-lg p-8">
+                <h2 class="text-lg font-bold text-slate-800 mb-6">${q.q}</h2>
+                <div class="space-y-3" id="options">
+                  ${q.opts.map((opt, i) => `
+                    <button onclick="answerQuestion(${i})" class="w-full text-left p-4 rounded-lg border-2 border-slate-200 hover:border-blue-500 hover:bg-blue-50 transition-all font-medium">
+                      ${opt}
+                    </button>
+                  `).join('')}
+                </div>
+                <div id="feedback" class="mt-6"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderResults() {
+      const scores = calculateScores();
+      const allPass = Object.values(scores).every(s => s >= 80);
+
+      return `
+        <div class="w-full h-full overflow-auto bg-slate-50 p-6">
+          <div class="max-w-2xl mx-auto">
+            <div class="text-center mb-8">
+              <div class="text-5xl mb-4">${allPass ? '🎉' : '📚'}</div>
+              <h1 class="text-3xl font-bold text-slate-800">${allPass ? 'Gefeliciteerd!' : 'Resultaten'}</h1>
+              <p class="text-slate-600 mt-2">${allPass ? 'Je hebt alle modules behaald!' : 'Werk aan je kennis'}</p>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-8 mb-6">
+              <h2 class="text-xl font-bold text-slate-800 mb-4">Scores:</h2>
+              ${Object.entries(scores).map(([mod, score]) => {
+                const names = ['', 'Introductie', 'Wachtwoorden', 'Phishing', 'E-mail', 'GDPR', 'AI', 'Thuiswerk', 'Incidenten'];
+                const pass = score >= 80;
+                return `
+                  <div class="flex justify-between items-center p-4 rounded-lg ${pass ? 'bg-green-50' : 'bg-amber-50'} mb-3">
+                    <span class="font-medium">${names[mod]}</span>
+                    <span class="text-2xl font-bold ${pass ? 'text-green-600' : 'text-amber-600'}">${score}%</span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="space-y-3">
+              ${allPass ? `
+                <button onclick="showCertificate()" class="w-full bg-amber-500 text-white py-3 rounded-lg font-semibold hover:bg-amber-600">
+                  🏆 Download certificaat
+                </button>
+              ` : `
+                <button onclick="goLearning()" class="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700">
+                  📚 Verder bijleren
+                </button>
+              `}
+              <button onclick="goTest()" class="w-full bg-slate-200 text-slate-700 py-3 rounded-lg font-semibold hover:bg-slate-300">
+                🔄 Opnieuw testen
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCertificate() {
+      const now = new Date().toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
+      return `
+        <div class="w-full h-full overflow-auto bg-slate-100 p-6">
+          <div class="max-w-3xl mx-auto">
+            <div class="no-print mb-4 text-center space-x-2">
+              <button onclick="window.print()" class="px-6 py-2 bg-sky-600 text-white rounded-lg">🖨️ Print</button>
+              <button onclick="goChoice()" class="px-6 py-2 bg-slate-600 text-white rounded-lg">← Terug</button>
+            </div>
+
+            <div class="bg-gradient-to-br from-blue-900 to-blue-800 rounded-2xl shadow-2xl p-16 text-center text-white border-4 border-yellow-400">
+              <div class="bg-yellow-400 text-blue-900 font-bold py-3 px-8 rounded-full inline-block mb-8 text-lg">
+                CERTIFICAAT VAN VOLTOOING
+              </div>
+
+              <h1 class="text-4xl font-bold mb-2">Cybersecurity</h1>
+              <p class="text-xl text-blue-200 mb-8">${config.gemeente_naam}</p>
+
+              <p class="text-lg text-blue-100 mb-6">Dit certificaat wordt hierbij uitgereikt aan:</p>
+
+              <div class="text-5xl font-bold text-yellow-400 mb-8 py-4 border-t-2 border-b-2 border-blue-200">
+                ${currentUser.user_name}
+              </div>
+
+              <p class="text-lg text-blue-100 mb-8">
+                voor het succesvol afronden van alle 8 modules over<br>
+                <strong>Cyberveiligheid voor Gemeenteambtenaren</strong>
+              </p>
+
+              <div class="text-blue-100 text-sm mt-12">
+                Datum: ${now}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // HELPERS
+    function getModuleContent(id) {
+      const contents = {
+        1: {
+          title: "🛡️ Introductie tot Cyberveiligheid",
+          content: `
+            <div class="space-y-6">
+              <section>
+                <h2 class="text-2xl font-bold text-sky-900 mb-3">Wat is cyberveiligheid?</h2>
+                <p class="text-slate-700 leading-relaxed">Cyberveiligheid is het beschermen van computersystemen, netwerken en gegevens tegen digitale aanvallen. Voor Londerzeel betekent dit: beveiligen van persoonlijke burgergegevens, financiële systemen en vitale diensten.</p>
+              </section>
+
+              <div class="bg-gradient-to-r from-sky-50 to-cyan-50 border-l-4 border-sky-600 p-6 rounded-lg">
+                <h3 class="font-bold text-sky-900 mb-2">🎯 Jij bent de EERSTE verdedigingslinie!</h3>
+                <p class="text-slate-700">85-95% van cyberincidenten beginnen met menselijke fouten. Je voorzichtigheid is cruciaal.</p>
+              </div>
+
+              <section>
+                <h3 class="text-xl font-bold text-slate-800 mb-3">De 4 Hoekstenen van Cybersecurity</h3>
+                <div class="grid grid-cols-2 gap-4">
+                  <div class="bg-blue-50 p-4 rounded-lg border-l-4 border-blue-500">
+                    <div class="text-2xl mb-2">🔐</div>
+                    <h4 class="font-bold text-slate-800 mb-1">Vertrouwelijkheid</h4>
+                    <p class="text-sm text-slate-700">Alleen geautoriseerde personen kunnen gegevens inzien</p>
+                  </div>
+                  <div class="bg-green-50 p-4 rounded-lg border-l-4 border-green-500">
+                    <div class="text-2xl mb-2">✓</div>
+                    <h4 class="font-bold text-slate-800 mb-1">Integriteit</h4>
+                    <p class="text-sm text-slate-700">Gegevens kunnen niet onopgemerkt worden aangepast</p>
+                  </div>
+                  <div class="bg-purple-50 p-4 rounded-lg border-l-4 border-purple-500">
+                    <div class="text-2xl mb-2">⚡</div>
+                    <h4 class="font-bold text-slate-800 mb-1">Beschikbaarheid</h4>
+                    <p class="text-sm text-slate-700">Systemen zijn bereikbaar wanneer nodig</p>
+                  </div>
+                  <div class="bg-amber-50 p-4 rounded-lg border-l-4 border-amber-500">
+                    <div class="text-2xl mb-2">📋</div>
+                    <h4 class="font-bold text-slate-800 mb-1">Accountability</h4>
+                    <p class="text-sm text-slate-700">Alle acties kunnen worden getraceerd</p>
+                  </div>
+                </div>
+              </section>
+
+              <section class="bg-red-50 border-l-4 border-red-500 p-6 rounded-lg">
+                <h3 class="font-bold text-red-900 mb-3">⚠️ Veelvoorkomende Fouten</h3>
+                <ul class="space-y-2 text-slate-700">
+                  <li>❌ Wachtwoord delen met collega's</li>
+                  <li>❌ E-mails openen van onbekenden</li>
+                  <li>❌ USB-sticks van onbekenden gebruiken</li>
+                  <li>❌ Gevoelige info hardop spreken in openbare ruimtes</li>
+                  <li>❌ Aanhang van e-mails downloaden zonder controle</li>
+                </ul>
+              </section>
+
+              <section>
+                <h3 class="text-xl font-bold text-slate-800 mb-3">📌 Jouw Verantwoordelijkheden</h3>
+                <div class="bg-slate-100 p-6 rounded-lg space-y-2">
+                  <p class="text-slate-700">✓ Wachtwoorden geheim houden</p>
+                  <p class="text-slate-700">✓ Verdachte activiteiten DIRECT melden</p>
+                  <p class="text-slate-700">✓ MFA inschakelen en gebruiken</p>
+                  <p class="text-slate-700">✓ Updates en patches installeren</p>
+                  <p class="text-slate-700">✓ Veiligheidstrainingen volgen</p>
+                  <p class="text-slate-700">✓ Regelmatig wachtwoord wijzigen</p>
+                </div>
+              </section>
+
+              <section class="bg-sky-900 text-white p-6 rounded-lg">
+                <h3 class="font-bold mb-3">🎓 Oefening: Scenario Analyse</h3>
+                <p class="mb-4">Je ontvangt een e-mail van "IT Support" met het verzoek je wachtwoord te bevestigen.</p>
+                <div class="space-y-2 mb-4">
+                  <p class="font-semibold">Wat doe je?</p>
+                  <p>A) Je wachtwoord doorgeven</p>
+                  <p>B) De e-mail gelijk verwijderen</p>
+                  <p>C) IT Support bellen op het officiële nummer</p>
+                </div>
+                <p class="text-sky-200"><strong>Antwoord:</strong> C - Echte IT zal NOOIT via e-mail om wachtwoord vragen!</p>
+              </section>
+            </div>
+          `
+        },
+        2: {
+          title: "🔐 Sterke Wachtwoorden & MFA",
+          content: `
+            <div class="space-y-6">
+              <section>
+                <h2 class="text-2xl font-bold text-sky-900 mb-3">Wachtwoorden: De Eerste Sleutel</h2>
+                <p class="text-slate-700 leading-relaxed">Een sterk wachtwoord is je eerste verdediging. Bij Londerzeel moet elk wachtwoord minimaal 14 karakters lang zijn met sterke veiligheid.</p>
+              </section>
+
+              <section class="bg-red-50 border-l-4 border-red-500 p-6 rounded-lg">
+                <h3 class="font-bold text-red-900 mb-3">⚠️ LONDERZEEL VEREISTEN</h3>
+                <div class="space-y-2 text-slate-700">
+                  <p>✓ Minimaal <strong>14 karakters</strong></p>
+                  <p>✓ Minimaal <strong>3 van de 4 types</strong>:</p>
+                  <ul class="ml-4 space-y-1 text-sm">
+                    <li>📝 Hoofdletters (A-Z)</li>
+                    <li>📝 Kleine letters (a-z)</li>
+                    <li>🔢 Cijfers (0-9)</li>
+                    <li>🔣 Speciale tekens (@#$%&!)</li>
+                  </ul>
+                  <p class="mt-3 font-bold text-red-900">❌ Mag NIET bevatten:</p>
+                  <ul class="ml-4 space-y-1 text-sm">
+                    <li>Je voor- en achternaam</li>
+                    <li>Het woord "Londerzeel"</li>
+                  </ul>
+                </div>
+              </section>
+
+              <section>
+                <h3 class="text-xl font-bold text-slate-800 mb-3">🔐 Stappenplan voor Sterk Wachtwoord</h3>
+                <div class="space-y-3">
+                  <div class="bg-green-50 p-4 rounded-lg border-l-4 border-green-500">
+                    <p class="font-bold text-green-900 mb-1">1. LANG: Min. 14 karakters</p>
+                    <p class="text-sm text-slate-700">Hoe langer, hoe moeilijker te kraken</p>
+                  </div>
+                  <div class="bg-green-50 p-4 rounded-lg border-l-4 border-green-500">
+                    <p class="font-bold text-green-900 mb-1">2. GEMENGD: Min. 3 van 4 typen</p>
+                    <p class="text-sm text-slate-700">Hoofdletters + kleine letters + cijfers + symbolen</p>
+                  </div>
+                  <div class="bg-green-50 p-4 rounded-lg border-l-4 border-green-500">
+                    <p class="font-bold text-green-900 mb-1">3. PERSOONLIJK: Jouw unieke creatie</p>
+                    <p class="text-sm text-slate-700">Bijv: "Mijn1eKat&Fiets#2024" (alleen jij weet dit!)</p>
+                  </div>
+                  <div class="bg-green-50 p-4 rounded-lg border-l-4 border-green-500">
+                    <p class="font-bold text-green-900 mb-1">4. VEILIG: Geen persoonlijke info</p>
+                    <p class="text-sm text-slate-700">Geen voornaam, achternaam of "Londerzeel"</p>
+                  </div>
+                </div>
+              </section>
+
+              <div class="grid md:grid-cols-2 gap-4">
+                <div class="bg-green-50 border-l-4 border-green-500 p-6 rounded-lg">
+                  <h3 class="font-bold text-green-900 mb-3">✅ STERKE Voorbeelden</h3>
+                  <ul class="space-y-2 text-slate-700 font-mono text-sm">
+                    <li>Mijn1eKat&Fiets#</li>
+                    <li>IkHou#Van&Wafels42</li>
+                    <li>SloterdijkBrug$2024</li>
+                    <li>KasteelZwijsen@99!</li>
+                  </ul>
+                </div>
+                <div class="bg-red-50 border-l-4 border-red-500 p-6 rounded-lg">
+                  <h3 class="font-bold text-red-900 mb-3">❌ ZWAKKE Voorbeelden</h3>
+                  <ul class="space-y-2 text-slate-700 font-mono text-sm">
+                    <li>qwerty123456 (te voorspelbaar)</li>
+                    <li>Admin2024@Jan (bevat naam)</li>
+                    <li>Londerzeel2024! (bevat gemeente)</li>
+                    <li>Welkom2024 (te kort)</li>
+                  </ul>
+                </div>
+              </div>
+
+              <section class="bg-purple-900 text-white p-6 rounded-lg">
+                <h3 class="text-xl font-bold mb-3">🔐 Multi-Factor Authentication (MFA)</h3>
+                <p class="mb-4">MFA = minstens 2 manier waarop je jezelf bewijst. Dit is VERPLICHT bij Londerzeel!</p>
+                <div class="bg-purple-800 p-4 rounded mb-4">
+                  <p class="font-bold mb-2">De 3 MFA-Factoren:</p>
+                  <p class="text-purple-100 mb-2">1️⃣ <strong>Iets dat je WEET</strong> → Wachtwoord</p>
+                  <p class="text-purple-100 mb-2">2️⃣ <strong>Iets dat je HEBT</strong> → Telefoon (SMS/app)</p>
+                  <p class="text-purple-100">3️⃣ <strong>Iets dat je BENT</strong> → Vingerafdruk/gezicht</p>
+                </div>
+                <p class="text-purple-200"><strong>Zelfs als je wachtwoord gestolen wordt:</strong> Een hacker kan NIET inloggen zonder je telefoon!</p>
+              </section>
+
+              <section class="bg-sky-900 text-white p-6 rounded-lg">
+                <h3 class="font-bold mb-3">🎓 Oefening: Wachtwoord Sterkte</h3>
+                <p class="mb-4">Welk wachtwoord is het STERKST?</p>
+                <div class="space-y-2 mb-4">
+                  <p>A) Londerzeel2024</p>
+                  <p>B) IkWerkAanCyber$ecur!ty@2024LDZ</p>
+                  <p>C) Admin123</p>
+                  <p>D) qwertyuiop</p>
+                </div>
+                <p class="text-sky-200"><strong>Antwoord:</strong> B - Het is lang, gemengd, en geen standaard woord!</p>
+              </section>
+
+              <section>
+                <h3 class="text-xl font-bold text-slate-800 mb-3">📌 Waar bewaar je wachtwoorden?</h3>
+                <div class="bg-slate-100 p-6 rounded-lg space-y-3">
+                  <div class="flex items-start gap-3">
+                    <span class="text-2xl">❌</span>
+                    <div>
+                      <p class="font-bold text-slate-800">NOOIT op post-it op je scherm</p>
+                      <p class="text-sm text-slate-600">Iedereen kan het zien</p>
+                    </div>
+                  </div>
+                  <div class="flex items-start gap-3">
+                    <span class="text-2xl">❌</span>
+                    <div>
+                      <p class="font-bold text-slate-800">NOOIT in Word/Excel</p>
+                      <p class="text-sm text-slate-600">Geen versleuteling</p>
+                    </div>
+                  </div>
+                  <div class="flex items-start gap-3">
+                    <span class="text-2xl">✅</span>
+                    <div>
+                      <p class="font-bold text-slate-800">Wachtwoordmanager (bijv. Keeper, 1Password)</p>
+                      <p class="text-sm text-slate-600">Versleuteld en veilig</p>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </div>
+          `
+        },
+        3: {
+          title: "🎣 Phishing & Sociale Engineering",
+          content: `
+            <div class="space-y-6">
+              <section>
+                <h2 class="text-2xl font-bold text-sky-900 mb-3">Wat is Phishing?</h2>
+                <p class="text-slate-700 leading-relaxed">Phishing is het opzettelijk misleiden van mensen om gevoelige informatie (wachtwoord, creditcard, gegevens) te stelen. Dit is de MEEST VOORKOMENDE cyberaanval.</p>
+              </section>
+
+              <div class="bg-red-50 border-l-4 border-red-500 p-6 rounded-lg">
+                <h3 class="font-bold text-red-900 mb-3">⚠️ Statistieken</h3>
+                <ul class="space-y-2 text-slate-700">
+                  <li>📊 30-40% van cyberaanvallen begint met phishing</li>
+                  <li>📧 1 op de 300 phishing-e-mails wordt geopend</li>
+                  <li>🎯 Gemiddeld 10-20 phishing-pogingen per dag per organisatie</li>
+                </ul>
+              </div>
+
+              <section>
+                <h3 class="text-xl font-bold text-slate-800 mb-3">🚨 5 WAARSCHUWINGSSIGNALEN</h3>
+                <div class="space-y-3">
+                  <div class="bg-orange-50 p-4 rounded-lg border-l-4 border-orange-500">
+                    <p class="font-bold text-orange-900 mb-1">1. URGENTIE & PANIEK</p>
+                    <p class="text-sm text-slate-700">"ACT NOW!" "Je account is geblokkeerd!" "Bevestig nu je gegevens!"</p>
+                  </div>
+                  <div class="bg-orange-50 p-4 rounded-lg border-l-4 border-orange-500">
+                    <p class="font-bold text-orange-900 mb-1">2. VREEMDE URL & LINKS</p>
+                    <p class="text-sm text-slate-700">London-derzeel.be / londerzeel-update.be / londerzeel.be-verify.com</p>
+                    <p class="text-xs text-red-600 mt-1">✅ CORRECT: noreply@londerzeel.be | ❌ FOUT: noreply@support-londerzeel.com</p>
+                  </div>
+                  <div class="bg-orange-50 p-4 rounded-lg border-l-4 border-orange-500">
+                    <p class="font-bold text-orange-900 mb-1">3. SPELFOUTEN & SLECHTE OPMAAK</p>
+                    <p class="text-sm text-slate-700">"Welkome bij Londerzeel!" / Onverwachte witruimte / Vreemde lettertypes</p>
+                  </div>
+                  <div class="bg-orange-50 p-4 rounded-lg border-l-4 border-orange-500">
+                    <p class="font-bold text-orange-900 mb-1">4. ONVERWACHTSE VERZOEKEN</p>
+                    <p class="text-sm text-slate-700">"Bevestig je wachtwoord" / "Upload je documenten" / "Betaal nu"</p>
+                  </div>
+                  <div class="bg-orange-50 p-4 rounded-lg border-l-4 border-orange-500">
+                    <p class="font-bold text-orange-900 mb-1">5. VERDACHTE AFZENDER</p>
+                    <p class="text-sm text-slate-700">Onbekende naam / Rare e-mailadres / "Dringende Mededeling"</p>
+                  </div>
+                </div>
+              </section>
+
+              <section class="bg-sky-900 text-white p-6 rounded-lg">
+                <h3 class="font-bold mb-3">🎓 De GOUDEN REGEL</h3>
+                <p class="text-lg text-sky-100 mb-4"><strong>HOVER OVER LINKS VOORDAT JE KLIKT!</strong></p>
+                <p class="text-sky-200">In Outlook/Gmail:</p>
+                <ol class="text-sky-100 space-y-1 mt-2 list-decimal list-inside">
+                  <li>Beweeg je muis OVER een link (niet klikken!)</li>
+                  <li>Kijk LINKS ONDER in je scherm</li>
+                  <li>Staat er: "londerzeel.be"? Veilig!</li>
+                  <li>Staat er iets anders? WEES VOORZICHTIG!</li>
+                </ol>
+              </section>
+
+              <section>
+                <h3 class="text-xl font-bold text-slate-800 mb-3">💡 Echte IT vraagt NOOIT om:</h3>
+                <div class="bg-red-50 border-l-4 border-red-500 p-6 rounded-lg">
+                  <ul class="space-y-2 text-slate-700">
+                    <li>❌ Je wachtwoord per e-mail</li>
+                    <li>❌ Je wachtwoord te "bevestigen"</li>
+                    <li>❌ Je creditcard of betaalgegevens</li>
+                    <li>❌ Attachments "direct" te openen</li>
+                    <li>❌ Links in e-mails te "klikken"</li>
+                  </ul>
+                </div>
+              </section>
+
+              <section class="bg-sky-900 text-white p-6 rounded-lg">
+                <h3 class="font-bold mb-3">🎓 Oefening: Phishing Herkennen</h3>
+                <p class="mb-4"><strong>Je ontvangt deze e-mail:</strong></p>
+                <div class="bg-slate-800 p-4 rounded mb-4 font-mono text-sm text-slate-200">
+                  Van: support-londerzeel@gmail.com<br>
+                  Onderwerp: URGENT! Je account is geblokkeerd!<br>
+                  <br>
+                  Beste Medewerker,<br>
+                  <br>
+                  Je account is geblokkeerd! Klik HIER om te verifiëren.
+                </div>
+                <p class="mb-2 font-semibold">Wat doe je?</p>
+                <p class="text-sky-200">A) Op de link klikken</p>
+                <p class="text-sky-200">B) Je wachtwoord mailen</p>
+                <p class="text-sky-200 font-bold">C) VERWIJDEREN + IT-afdeling bellen</p>
+              </section>
+            </div>
+          `
+        },
+        4: {
+          title: "📧 Veilig E-mailen & SharePoint",
+          content: `
+            <div class="space-y-6">
+              <section>
+                <h2 class="text-2xl font-bold text-sky-900 mb-3">E-mail Best Practices voor Ambtenaren</h2>
+                <p class="text-slate-700 leading-relaxed">E-mail is de meest gebruikte communicatietool, maar ook riskant. Veel gevoelige gegevens gaan verloren via e-mail.</p>
+              </section>
+
+              <section class="bg-red-50 border-l-4 border-red-500 p-6 rounded-lg">
+                <h3 class="font-bold text-red-900 mb-3">❌ NOOIT PER E-MAIL VERSTUREN:</h3>
+                <ul class="space-y-2 text-slate-700">
+                  <li>🆔 Rijksregisternummers (BSN)</li>
+                  <li>💳 Creditcard of banknummers</li>
+                  <li>🏥 Medische informatie</li>
+                  <li>📋 Dossiers met persoonsgegevens</li>
+                  <li>🔐 Wachtwoorden</li>
+                  <li>📄 Gevoelige bouwdossiers</li>
+                  <li>💼 Contracten met vertrouwelijke Info</li>
+                </ul>
+              </section>
+
+              <section>
+                <h3 class="text-xl font-bold text-slate-800 mb-3">📧 CC vs BCC: Een Cruciaal Verschil</h3>
+                <div class="grid md:grid-cols-2 gap-4">
+                  <div class="bg-amber-50 p-4 rounded-lg border-l-4 border-amber-500">
+                    <h4 class="font-bold text-amber-900 mb-2">📋 CC (Carbon Copy)</h4>
+                    <p class="text-sm text-slate-700 mb-3">Iedereen ziet ELKAARS e-mailadressen</p>
+                    <p class="text-xs text-red-600"><strong>⚠️ GDPR-PROBLEEM:</strong> Bij 5+ personen is dit een datalekgeving!</p>
+                  </div>
+                  <div class="bg-green-50 p-4 rounded-lg border-l-4 border-green-500">
+                    <h4 class="font-bold text-green-900 mb-2">🔒 BCC (Blind Carbon Copy)</h4>
+                    <p class="text-sm text-slate-700 mb-3">Niemand ziet elkaars e-mailadressen</p>
+                    <p class="text-xs text-green-600"><strong>✅ JUIST voor:</strong> Grote mailingen, externe contacten</p>
+                  </div>
+                </div>
+              </section>
+
+              <section>
+                <h3 class="text-xl font-bold text-slate-800 mb-3">🏷️ Gevoeligheidslabels: ESSENTIEEL</h3>
+                <p class="text-slate-700 mb-4">In Outlook kun je elke e-mail labelen. Dit informeert ontvangers over het geheim niveau:</p>
+                
+                <div class="space-y-3">
+                  <div class="bg-blue-50 p-4 rounded-lg border-l-4 border-blue-500">
+                    <div class="flex items-start gap-3">
+                      <div class="text-2xl">🔵</div>
+                      <div>
+                        <h4 class="font-bold text-blue-900">PUBLIEK</h4>
+                        <p class="text-sm text-slate-700">Iedereen mag zien. Bijv: Vergadernotities, persberichten</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="bg-yellow-50 p-4 rounded-lg border-l-4 border-yellow-500">
+                    <div class="flex items-start gap-3">
+                      <div class="text-2xl">🟡</div>
+                      <div>
+                        <h4 class="font-bold text-yellow-900">INTERN</h4>
+                        <p class="text-sm text-slate-700">Alleen Londerzeel-medewerkers. Bijv: Interne procedures, plannen</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="bg-orange-50 p-4 rounded-lg border-l-4 border-orange-500">
+                    <div class="flex items-start gap-3">
+                      <div class="text-2xl">🟠</div>
+                      <div>
+                        <h4 class="font-bold text-orange-900">VERTROUWELIJK</h4>
+                        <p class="text-sm text-slate-700">Beperkte groep. Bijv: Personeelszaken, financiële gegevens, bouwdossiers</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="bg-red-50 p-4 rounded-lg border-l-4 border-red-500">
+                    <div class="flex items-start gap-3">
+                      <div class="text-2xl">🔴</div>
+                      <div>
+                        <h4 class="font-bold text-red-900">ZEER VERTROUWELIJK</h4>
+                        <p class="text-sm text-slate-700">Alleen DPO/Management. Bijv: Datalekken, ernstige incidenten</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="bg-sky-900 text-white p-6 rounded-lg">
+                <h3 class="font-bold mb-3">💡 Praktische Tips</h3>
+                <ul class="space-y-2 text-sky-100">
+                  <li>✅ Onderwerp moet duidelijk zijn (niet "Info")</li>
+                  <li>✅ Meld ALTIJD gevoeligheidslabel</li>
+                  <li>✅ Gebruik BCC voor grote groepen</li>
+                  <li>✅ Gevoelige files in SharePoint (wachtwoordbeveiligd)</li>
+                  <li>✅ Vergeet je aanhang? Outlook waarschuwt je</li>
+                  <li>✅ Wacht 5 seconden na verzenden (nog terug te halen?)</li>
+                </ul>
+              </section>
+
+              <section class="bg-sky-900 text-white p-6 rounded-lg">
+                <h3 class="font-bold mb-3">🎓 Oefening: Label Kiezen</h3>
+                <p class="mb-4">Welk gevoeligheidslabel voor deze e-mail?</p>
+                <div class="space-y-3 mb-4">
+                  <p><strong>Scenario 1:</strong> E-mail met BSN-nummers van burgers</p>
+                  <p class="text-sky-200">Antwoord: 🔴 ZEER VERTROUWELIJK</p>
+                </div>
+                <div class="space-y-3 mb-4">
+                  <p><strong>Scenario 2:</strong> Convocatie gemeenteraad</p>
+                  <p class="text-sky-200">Antwoord: 🔵 PUBLIEK of 🟡 INTERN</p>
+                </div>
+                <div class="space-y-3">
+                  <p><strong>Scenario 3:</strong> Loon- en personeelsgegevens</p>
+                  <p class="text-sky-200">Antwoord: 🟠 VERTROUWELIJK</p>
+                </div>
+              </section>
+            </div>
+          `
+        },
+        5: {
+          title: "🔒 GDPR & Privacywetgeving",
+          content: `
+            <div class="space-y-6">
+              <section>
+                <h2 class="text-2xl font-bold text-sky-900 mb-3">Wat is GDPR?</h2>
+                <p class="text-slate-700 leading-relaxed">GDPR = Algemene Verordening Gegevensbescherming. Dit is EU-regelgeving sinds mei 2018 die persoonsgegevens beschermt. Gemeenten MOETEN zich eraan houden.</p>
+              </section>
+
+              <div class="bg-red-50 border-l-4 border-red-500 p-6 rounded-lg">
+                <h3 class="font-bold text-red-900 mb-3">⚠️ BOETES ZIJN ENORM!</h3>
+                <p class="text-slate-700 mb-3">Schending van GDPR kan kosten:</p>
+                <p class="text-2xl font-bold text-red-700 mb-2">Tot €20 MILJOEN</p>
+                <p class="text-sm text-slate-700">...of 4% van jaarlijkse omzet (wat hoger)</p>
+              </div>
+
+              <section>
+                <h3 class="text-xl font-bold text-slate-800 mb-3">📋 6 GDPR-PRINCIPES (Onthoud: JMBPIB)</h3>
+                <div class="space-y-3">
+                  <div class="bg-blue-50 p-4 rounded-lg border-l-4 border-blue-500">
+                    <p class="font-bold text-blue-900 mb-1">1️⃣ RECHTMATIGHEID</p>
+                    <p class="text-sm text-slate-700">Je moet JURIDISCHE GROND hebben om data te verzamelen. Gewoon willen volstaat niet!</p>
+                  </div>
+                  
+                  <div class="bg-blue-50 p-4 rounded-lg border-l-4 border-blue-500">
+                    <p class="font-bold text-blue-900 mb-1">2️⃣ DOELBINDING</p>
+                    <p class="text-sm text-slate-700">Data mag ALLEEN voor vastgesteld doel gebruikt worden. BSN voor adreswijziging? OK. BSN voor marketing? NIET OK!</p>
+                  </div>
+                  
+                  <div class="bg-blue-50 p-4 rounded-lg border-l-4 border-blue-500">
+                    <p class="font-bold text-blue-900 mb-1">3️⃣ MINIMALISATIE</p>
+                    <p class="text-sm text-slate-700">Verzamel ALLEEN data die je nodig hebt. Niet meer! "Future use" is geen reden.</p>
+                  </div>
+                  
+                  <div class="bg-blue-50 p-4 rounded-lg border-l-4 border-blue-500">
+                    <p class="font-bold text-blue-900 mb-1">4️⃣ JUISTHEID</p>
+                    <p class="text-sm text-slate-700">Gegevens moeten CORRECT zijn. Oude of foutieve data verwijderen!</p>
+                  </div>
+                  
+                  <div class="bg-blue-50 p-4 rounded-lg border-l-4 border-blue-500">
+                    <p class="font-bold text-blue-900 mb-1">5️⃣ BEWAARBEPERKING</p>
+                    <p class="text-sm text-slate-700">Houd data NIET langer dan nodig. Oude archived dossiers? Archiveren en dan verwijderen.</p>
+                  </div>
+                  
+                  <div class="bg-blue-50 p-4 rounded-lg border-l-4 border-blue-500">
+                    <p class="font-bold text-blue-900 mb-1">6️⃣ INTEGRITEIT & VERTROUWELIJKHEID</p>
+                    <p class="text-sm text-slate-700">Bescherm data tegen verlies, diefstal, hackers. Versleuteling, wachtwoorden, MFA!</p>
+                  </div>
+                </div>
+              </section>
+
+              <section>
+                <h3 class="text-xl font-bold text-slate-800 mb-3">👤 6 RECHTEN VAN BURGERS</h3>
+                <div class="space-y-2 text-slate-700">
+                  <p>1️⃣ <strong>INZAGERECHT:</strong> "Welke data heb je over mij?"</p>
+                  <p>2️⃣ <strong>RECTIFICATIERECHT:</strong> "Mijn gegevens zijn fout, corrigeer ze"</p>
+                  <p>3️⃣ <strong>RECHT OP VERGETELHEID:</strong> "Verwijder mijn gegevens"</p>
+                  <p>4️⃣ <strong>RECHT OP BEPERKING:</strong> "Stop met mijn data verwerken"</p>
+                  <p>5️⃣ <strong>RECHT OP OVERDRACHT:</strong> "Geef mijn data in standaard formaat"</p>
+                  <p>6️⃣ <strong>RECHT OP BEZWAAR:</strong> "Ik wil niet dat je mijn data gebruikt"</p>
+                </div>
+              </section>
+
+              <section class="bg-red-50 border-l-4 border-red-500 p-6 rounded-lg">
+                <h3 class="font-bold text-red-900 mb-3">🚨 DATALEKKEN: 72-UUR REGEL</h3>
+                <p class="text-slate-700 mb-2">Ernstige datalekken MOETEN binnen <strong>72 uur</strong> gemeld worden aan:</p>
+                <p class="font-bold text-slate-700 mb-2">✉️ privacy@londerzeel.be (DPO)</p>
+                <p class="text-slate-700">En vervolgens aan autoriteiten. Te laat melden = Boete!</p>
+              </section>
+
+              <section class="bg-sky-900 text-white p-6 rounded-lg">
+                <h3 class="font-bold mb-3">🎓 Oefening: GDPR Scenario's</h3>
+                <p class="mb-4 font-semibold">Is dit GDPR-compliant?</p>
+                
+                <p class="mb-2"><strong>Scenario 1:</strong> Je verzendt een BSN-lijst via normale e-mail naar financieel team</p>
+                <p class="text-sky-200 mb-4">Antwoord: ❌ NIET GDPR-compliant. BSN moet versleuteld!</p>
+
+                <p class="mb-2"><strong>Scenario 2:</strong> Je slaat burgergezinsgegevens op "just in case" ze later nodig zijn</p>
+                <p class="text-sky-200 mb-4">Antwoord: ❌ NIET GDPR-compliant. Minimalisatie-principe!</p>
+
+                <p class="mb-2"><strong>Scenario 3:</strong> Een burger vraagt: "Verwijder mijn gegevens"</p>
+                <p class="text-sky-200">Antwoord: ✅ GDPR-compliant. Recht op vergetelheid!</p>
+              </section>
+            </div>
+          `
+        },
+        6: {
+          title: "🤖 AI-tools & Dataveiligheid",
+          content: `
+            <div class="space-y-6">
+              <section>
+                <h2 class="text-2xl font-bold text-sky-900 mb-3">AI-tools in het Gemeentehuis</h2>
+                <p class="text-slate-700 leading-relaxed">AI-tools zoals ChatGPT zijn krachtig maar riskant. Ze kunnen je leven gemakkelijker maken, maar alleen als je voorzichtig bent met gevoelige gegevens.</p>
+              </section>
+
+              <div class="bg-orange-50 border-l-4 border-orange-500 p-6 rounded-lg">
+                <h3 class="font-bold text-orange-900 mb-3">⚠️ KRITIEK RISICO</h3>
+                <p class="text-slate-700 mb-3"><strong>ChatGPT slaat ALLES op!</strong></p>
+                <p class="text-slate-700">Alles wat je typt in ChatGPT / Claude / Copilot:</p>
+                <ul class="space-y-1 text-slate-700 mt-2">
+                  <li>❌ Kan opgeslagen en voor traineren gebruikt</li>
+                  <li>❌ Kan openbaar gemaakt worden</li>
+                  <li>❌ Kan jaren bewaard blijven</li>
+                </ul>
+              </div>
+
+              <section>
+                <h3 class="text-xl font-bold text-slate-800 mb-3">✅ VEILIGE AI-Gebruik</h3>
+                <div class="space-y-3">
+                  <div class="bg-green-50 p-4 rounded-lg border-l-4 border-green-500">
+                    <p class="font-bold text-green-900 mb-2">✅ VEILIG:</p>
+                    <ul class="text-sm text-slate-700 space-y-1">
+                      <li>• Brainstormen zonder gevoelige data</li>
+                      <li>• Schrijfhulp voor algemene teksten</li>
+                      <li>• Spelling- en grammaticacheck</li>
+                      <li>• Codeertips (geen privécode)</li>
+                    </ul>
+                  </div>
+
+                  <div class="bg-red-50 p-4 rounded-lg border-l-4 border-red-500">
+                    <p class="font-bold text-red-900 mb-2">❌ NOOIT:</p>
+                    <ul class="text-sm text-slate-700 space-y-1">
+                      <li>• BSN-nummers invoeren</li>
+                      <li>• Dossiers of documenten uploaden</li>
+                      <li>• Medische gegevens delen</li>
+                      <li>• Creditcardnummers invoeren</li>
+                      <li>• Gevoelige gemeente-info delen</li>
+                      <li>• Wachtwoorden delen</li>
+                    </ul>
+                  </div>
+                </div>
+              </section>
+
+              <section class="bg-sky-900 text-white p-6 rounded-lg">
+                <h3 class="font-bold mb-3">📋 PRIVÉE AI-TOOLS</h3>
+                <p class="text-sky-100 mb-4">Enkele AI-tools zijn veiliger voor gevoelige werk:</p>
+                <ul class="text-sky-100 space-y-2">
+                  <li>🔒 Copilot Pro (Microsoft) - Kan met MS 365 integreren</li>
+                  <li>🔒 Gemini for Business (Google) - Enterprise beveiligde versie</li>
+                  <li>🔒 Lokale open-source AI (ComfyUI, Ollama)</li>
+                </ul>
+                <p class="text-sky-200 mt-4"><strong>Vraag eerst aan IT!</strong> Alle AI-gebruik moet goedgekeurd worden.</p>
+              </section>
+
+              <section>
+                <h3 class="text-xl font-bold text-slate-800 mb-3">⚠️ Hallucinaties van AI</h3>
+                <p class="text-slate-700 mb-3">AI verzint soms dingen die niet waar zijn!</p>
+                <div class="bg-slate-100 p-6 rounded-lg">
+                  <p class="text-slate-700 mb-2"><strong>Voorbeeld:</strong> Je vraagt ChatGPT naar een wet</p>
+                  <p class="text-slate-700 mb-3">ChatGPT geeft een artikel-nummer dat NIET BESTAAT</p>
+                  <p class="font-bold text-slate-800">✅ ALTIJD VERIFIËREN!</p>
+                </div>
+              </section>
+
+              <section class="bg-sky-900 text-white p-6 rounded-lg">
+                <h3 class="font-bold mb-3">🎓 Oefening: AI Scenario's</h3>
+                
+                <p class="mb-2 font-semibold">Mag je dit doen?</p>
+                <p class="mb-2"><strong>Scenario 1:</strong> Een burger vraagt om informatie. Je zegt tegen AI: "Summarize de dossiers van burger 345 die een bouwvergunning aanvraagt"</p>
+                <p class="text-red-200 mb-4">❌ NOOIT! Persoonlijke gegevens!</p>
+
+                <p class="mb-2"><strong>Scenario 2:</strong> Je wilt een persbericht schrijven over veiligheid in de wijk</p>
+                <p class="text-green-200 mb-4">✅ OK! Geen privégegevens</p>
+
+                <p class="mb-2"><strong>Scenario 3:</strong> Je vraagt AI je wachtwoord te genereren</p>
+                <p class="text-yellow-200">⚠️ VOORZICHTIG! Zeg het tegen niemand. Beter: wachtwoordmanager gebruiken</p>
+              </section>
+            </div>
+          `
+        },
+        7: {
+          title: "🏠 Veilig Thuiswerken",
+          content: `
+            <div class="space-y-6">
+              <section>
+                <h2 class="text-2xl font-bold text-sky-900 mb-3">Thuiswerk: Dezelfde Veiligheid!</h2>
+                <p class="text-slate-700 leading-relaxed">Of je op het gemeentehuis werkt of thuis: dezelfde veiligheidsregels gelden. Jouw huiswerkplek is nog kwetsbaarder dan kantoor.</p>
+              </section>
+
+              <div class="bg-red-50 border-l-4 border-red-500 p-6 rounded-lg">
+                <h3 class="font-bold text-red-900 mb-3">🚨 VPN IS VERPLICHT!</h3>
+                <p class="text-slate-700 mb-2">Thuiswerk zonder VPN = GROOT RISICO!</p>
+                <p class="text-slate-700">VPN versleutelt alles van je thuis tot Londerzeel-servers.</p>
+                <p class="font-bold text-red-700 mt-3">30-40% van cyberaanvallen via thuiswerk!</p>
+              </div>
+
+              <section>
+                <h3 class="text-xl font-bold text-slate-800 mb-3">🔒 Beveilig Je Thuisnetwerk</h3>
+                <div class="space-y-3">
+                  <div class="bg-green-50 p-4 rounded-lg border-l-4 border-green-500">
+                    <p class="font-bold text-green-900 mb-1">1️⃣ STERKE WiFi-WACHTWOORD</p>
+                    <p class="text-sm text-slate-700">Min. 16 karakters, gemengd (hoofdletters, getallen, symbolen)</p>
+                    <p class="text-xs text-slate-600 mt-1">Bijv: "MijnThuis&WiFi#2024Veilig"</p>
+                  </div>
+                  
+                  <div class="bg-green-50 p-4 rounded-lg border-l-4 border-green-500">
+                    <p class="font-bold text-green-900 mb-1">2️⃣ WPA2/WPA3 BEVEILIGING</p>
+                    <p class="text-sm text-slate-700">In router-instellingen: Nooit "Open Network"!</p>
+                    <p class="text-xs text-slate-600 mt-1">WPA3 > WPA2 > WEP</p>
+                  </div>
+
+                  <div class="bg-green-50 p-4 rounded-lg border-l-4 border-green-500">
+                    <p class="font-bold text-green-900 mb-1">3️⃣ WIJZIG ROUTER-STANDAARD WACHTWOORD</p>
+                    <p class="text-sm text-slate-700">Standaard: admin/admin - Dit hackers kennen!</p>
+                  </div>
+
+                  <div class="bg-green-50 p-4 rounded-lg border-l-4 border-green-500">
+                    <p class="font-bold text-green-900 mb-1">4️⃣ UPDATE ROUTER REGELMATIG</p>
+                    <p class="text-sm text-slate-700">Router-makers geven beveiligingsupdates. Installeer ze!</p>
+                  </div>
+                </div>
+              </section>
+
+              <section class="bg-sky-900 text-white p-6 rounded-lg">
+                <h3 class="font-bold mb-3">📌 Clean Desk Thuis</h3>
+                <p class="text-sky-100 mb-3">Even belangrijk als op kantoor:</p>
+                <ul class="space-y-2 text-sky-100">
+                  <li>🚪 Deur dicht - Huisgenoten kunnen niet meekijken</li>
+                  <li>⌨️ Win+L (vergrendel) als je weggaat, ook kort</li>
+                  <li>📸 Geen screenshots van dossiers naar WhatsApp</li>
+                  <li>💾 USB-sticks VERSLEUTELD (gevoelige data)</li>
+                  <li>🗑️ Gevoelige papieren in papierversnipperaar</li>
+                  <li>👀 Geen videobellen met dossiers op achtergrond</li>
+                </ul>
+              </section>
+
+              <section>
+                <h3 class="text-xl font-bold text-slate-800 mb-3">💻 Veilige Hardware Thuis</h3>
+                <div class="space-y-3">
+                  <div class="bg-slate-100 p-4 rounded-lg">
+                    <p class="font-bold text-slate-800 mb-2">✅ Persoonlijke apparaten?</p>
+                    <p class="text-slate-700 text-sm">Mogelijk maar: VPN VERPLICHT, Antivirus up-to-date, Firewall aan</p>
+                  </div>
+
+                  <div class="bg-slate-100 p-4 rounded-lg">
+                    <p class="font-bold text-slate-800 mb-2">❌ Openbare WiFi (café)?</p>
+                    <p class="text-slate-700 text-sm">NOOIT zonder VPN! Open netwerken zijn hacker-paradijzen</p>
+                  </div>
+
+                  <div class="bg-slate-100 p-4 rounded-lg">
+                    <p class="font-bold text-slate-800 mb-2">📱 Mobiele apparaten?</p>
+                    <p class="text-slate-700 text-sm">MDM (Mobile Device Management) - Vraag IT wat regels zijn</p>
+                  </div>
+                </div>
+              </section>
+
+              <section class="bg-sky-900 text-white p-6 rounded-lg">
+                <h3 class="font-bold mb-3">🎓 Oefening: Thuiswerk Scenario's</h3>
+                
+                <p class="mb-3 font-semibold">Veilig of onveilig?</p>
+
+                <p class="mb-2"><strong>Scenario 1:</strong> Je werkt in café met "Free WiFi"</p>
+                <p class="text-red-200 mb-4">❌ ONVEILIG! Zonder VPN = Hackers kunnen alles zien</p>
+
+                <p class="mb-2"><strong>Scenario 2:</strong> VPN ingeschakeld thuis, router beveiligd</p>
+                <p class="text-green-200 mb-4">✅ VEILIG!</p>
+
+                <p class="mb-2"><strong>Scenario 3:</strong> Je vergeet PC te vergrendelen, huisgenoot loopt voorbij</p>
+                <p class="text-red-200">❌ RISICO! Altijd vergrendelen (Win+L)</p>
+              </section>
+            </div>
+          `
+        },
+        8: {
+          title: "🚨 Incidenten & Datalekken",
+          content: `
+            <div class="space-y-6">
+              <section>
+                <h2 class="text-2xl font-bold text-sky-900 mb-3">Wat is een Incident?</h2>
+                <p class="text-slate-700 leading-relaxed">Een beveiligingsincident is elke situatie waarbij je systemen, data of netwerk aangetast of bedreigd wordt. Dit kan zacht beginnen maar groot worden.</p>
+              </section>
+
+              <div class="bg-red-50 border-l-4 border-red-500 p-6 rounded-lg">
+                <h3 class="font-bold text-red-900 mb-3">⚠️ VOORBEELDEN VAN INCIDENTEN</h3>
+                <ul class="space-y-2 text-slate-700">
+                  <li>🚨 Je scherm is VERGRENDELD - Ransomware!</li>
+                  <li>🚨 Vreemde processen draaien op je PC</li>
+                  <li>🚨 Plotseling veel meldingen van inlogpogingen</li>
+                  <li>🚨 USB-drive wilt niet meer werken</li>
+                  <li>🚨 Mails verdwijnen of worden terug ontbonden</li>
+                  <li>🚨 Files zijn "versleuteld" met rare extensie</li>
+                  <li>🚨 Naakt foto's op je bureaublad (extortion)</li>
+                  <li>🚨 Burgers ontvangen mails van "gemeente" die je nooit stuurde</li>
+                </ul>
+              </div>
+
+              <section class="bg-red-50 border-l-4 border-red-500 p-6 rounded-lg">
+                <h3 class="font-bold text-red-900 mb-3">🚨 DIRECT MELDEN!</h3>
+                <p class="text-slate-700 mb-3">STOP wat je doet! Dit is ernstig!</p>
+                <div class="bg-red-100 p-4 rounded font-mono text-sm text-slate-800 space-y-1">
+                  <p>📞 IT-HELPDESK: +32 (0)XX XXX XXXX</p>
+                  <p>📧 DPO: privacy@londerzeel.be</p>
+                  <p>📞 Manager/Leidinggevende: Bellen!</p>
+                </div>
+                <p class="text-red-700 font-bold mt-3">WACHT NIET TOT MORGEN!</p>
+              </section>
+
+              <section>
+                <h3 class="text-xl font-bold text-slate-800 mb-3">📋 ACTIESTAPPEN BIJ INCIDENT</h3>
+                <div class="space-y-3">
+                  <div class="bg-orange-50 p-4 rounded-lg border-l-4 border-orange-500">
+                    <p class="font-bold text-orange-900 mb-1">1️⃣ STOP HET INCIDENT</p>
+                    <p class="text-sm text-slate-700">Vergrendel je scherm: Win+L</p>
+                    <p class="text-xs text-slate-600 mt-1">• Geen files meer openen</p>
+                    <p class="text-xs text-slate-600">• PC niet uitschakelen (IT wil logs!)</p>
+                    <p class="text-xs text-slate-600">• Geen USB-sticks eruit halen</p>
+                  </div>
+
+                  <div class="bg-orange-50 p-4 rounded-lg border-l-4 border-orange-500">
+                    <p class="font-bold text-orange-900 mb-1">2️⃣ MELD DIRECT</p>
+                    <p class="text-sm text-slate-700">Bel IT-helpdesk + mail DPO</p>
+                    <p class="text-xs text-slate-600 mt-1">• Beschrijf wat je zag</p>
+                    <p class="text-xs text-slate-600">• Zeg wanneer het gebeurde</p>
+                    <p class="text-xs text-slate-600">• Zeg NIET: "Ik heb geprobeerd..."</p>
+                  </div>
+
+                  <div class="bg-orange-50 p-4 rounded-lg border-l-4 border-orange-500">
+                    <p class="font-bold text-orange-900 mb-1">3️⃣ VERWIJDER NIETS!</p>
+                    <p class="text-sm text-slate-700">Bewaar ALLES voor forensische analyse</p>
+                    <p class="text-xs text-slate-600 mt-1">• Geen files wissen</p>
+                    <p class="text-xs text-slate-600">• Geen logs clearing</p>
+                    <p class="text-xs text-slate-600">• PC blijft AAN totdat IT zegt uitschakelen</p>
+                  </div>
+
+                  <div class="bg-orange-50 p-4 rounded-lg border-l-4 border-orange-500">
+                    <p class="font-bold text-orange-900 mb-1">4️⃣ VOLG PROTOCOL</p>
+                    <p class="text-sm text-slate-700">IT en DPO nemen over</p>
+                    <p class="text-xs text-slate-600 mt-1">• Help als IT vragen stelt</p>
+                    <p class="text-xs text-slate-600">• Wacht op uitsluitsel</p>
+                  </div>
+                </div>
+              </section>
+
+              <section class="bg-sky-900 text-white p-6 rounded-lg">
+                <h3 class="font-bold mb-3">📋 72-UUR REGEL (GDPR)</h3>
+                <p class="text-sky-100 mb-3">Bij ernstige datalekken:</p>
+                <div class="bg-sky-800 p-4 rounded mb-3">
+                  <p class="text-2xl font-bold text-yellow-400">72 UUR</p>
+                  <p class="text-sky-100 text-sm">MAXIMAAL</p>
+                </div>
+                <p class="text-sky-200">Dit is de tijd waarbinnen DPO autoriteiten IN BELGIË moet melden. Te laat = Boete!</p>
+                <p class="text-sky-100 mt-3">Burgers moeten ook gemeld worden (meestal 30 dagen)</p>
+              </section>
+
+              <section>
+                <h3 class="text-xl font-bold text-slate-800 mb-3">🎓 Oefening: Incident Reactie</h3>
+                <div class="space-y-4 mb-4">
+                  <p class="font-semibold text-slate-800">Scenario:</p>
+                  <p class="text-slate-700">Je ziet dit op je scherm:</p>
+                  <div class="bg-red-900 text-white p-4 rounded font-mono text-sm">
+                    <p>FILES ENCRYPTED!</p>
+                    <p>Pay 500€ in Bitcoin or data gone!</p>
+                    <p>- Ransomware Gang -</p>
+                  </div>
+                </div>
+
+                <p class="font-semibold text-slate-800 mb-2">Wat doe je?</p>
+                <div class="space-y-2 text-slate-700">
+                  <p>A) Bitcoin sturen ("Ik wil mijn files terug")</p>
+                  <p>B) Files zelf proberen terug te krijgen</p>
+                  <p class="font-bold text-red-700">C) Win+L → IT bellen → DPO mailen → WACHTEN</p>
+                </div>
+
+                <p class="text-sky-900 font-bold mt-4 bg-green-100 p-3 rounded">✅ JUIST: C - Dit geeft IT kans het incident in te perken!</p>
+              </section>
+
+              <section class="bg-purple-50 border-l-4 border-purple-500 p-6 rounded-lg">
+                <h3 class="font-bold text-purple-900 mb-3">💡 Onthoud: Jij BENT Veiligheid</h3>
+                <p class="text-slate-700">Dit waren 8 modules intensief training. De beste verdediging?</p>
+                <p class="font-bold text-slate-800 mt-3">JIJ - Je voorzichtigheid, bewustzijn en snelle actie!</p>
+                <p class="text-slate-700 mt-2">Dank je wel voor het bijleren. Londerzeel is nu veiliger! 🛡️</p>
+              </section>
+            </div>
+          `
+        }
+      };
+      return contents[id] || { title: "Error", content: "Module niet gevonden" };
+    }
+
+    function getAllTestQuestions() {
+      let all = [];
+      for (let mod = 1; mod <= 8; mod++) {
+        const pool = questionPools[mod] || [];
+        const shuffled = [...pool].sort(() => Math.random() - 0.5);
+        shuffled.forEach(q => {
+          q.module = mod;
+          all.push(q);
+        });
+      }
+      return all.sort(() => Math.random() - 0.5);
+    }
+
+    function calculateScores() {
+      const scores = {};
+      for (let m = 1; m <= 8; m++) {
+        const answers = testSession.answers.filter(a => a.module === m);
+        const correct = answers.filter(a => a.correct).length;
+        scores[m] = answers.length > 0 ? Math.round((correct / answers.length) * 100) : 0;
+      }
+      return scores;
+    }
+
+    // EVENTS
+    function startWithName() {
+      const name = document.getElementById('nameInput').value.trim();
+      if (!name) return;
+
+      currentUser = {
+        user_name: name,
+        module_1_status: 'Niet gestart',
+        module_2_status: 'Niet gestart',
+        module_3_status: 'Niet gestart',
+        module_4_status: 'Niet gestart',
+        module_5_status: 'Niet gestart',
+        module_6_status: 'Niet gestart',
+        module_7_status: 'Niet gestart',
+        module_8_status: 'Niet gestart',
+        started_at: new Date().toISOString()
+      };
+
+      if (window.dataSdk) {
+        window.dataSdk.create(currentUser);
+      }
+
+      appState = 'choice';
+      render();
+    }
+
+    function goChoice() { appState = 'choice'; render(); }
+    function goLearning() { window.module1VideoState = null; appState = 'learn'; render(); }
+    function goTest() { appState = 'test'; testSession = null; render(); }
+    function openModule(id) { currentModule = id; currentUser[`module_${id}_status`] = 'Bezig'; appState = 'module'; render(); }
+    
+    function completeModule(id) {
+      currentUser[`module_${id}_status`] = 'Afgerond';
+      if (window.dataSdk && currentUser.__backendId) {
+        window.dataSdk.update(currentUser);
+      }
+      window.module2TestState = null;
+      goLearning();
+    }
+
+    function validatePassword() {
+      const password = document.getElementById('passwordInput').value;
+      const feedback = document.getElementById('passwordFeedback');
+      const userNameParts = currentUser.user_name.toLowerCase().split(' ');
+
+      // Validatie
+      const issues = [];
+
+      if (password.length < 14) {
+        issues.push('❌ Te kort: minimaal 14 karakters nodig');
+      }
+
+      const hasUppercase = /[A-Z]/.test(password);
+      const hasLowercase = /[a-z]/.test(password);
+      const hasDigits = /\d/.test(password);
+      const hasSpecial = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password);
+
+      const typeCount = [hasUppercase, hasLowercase, hasDigits, hasSpecial].filter(Boolean).length;
+
+      if (typeCount < 3) {
+        issues.push(`❌ Onvoldoende type karakters: ${typeCount}/4 types gevonden (minimaal 3 nodig)`);
+      }
+
+      if (userNameParts.some(part => password.toLowerCase().includes(part))) {
+        issues.push('❌ Wachtwoord bevat je voor- of achternaam (niet toegestaan)');
+      }
+
+      if (password.toLowerCase().includes('londerzeel')) {
+        issues.push('❌ Wachtwoord bevat het woord "Londerzeel" (niet toegestaan)');
+      }
+
+      if (issues.length > 0) {
+        feedback.innerHTML = `
+          <div class="bg-red-100 border-l-4 border-red-500 p-4 rounded">
+            <p class="font-bold text-red-900 mb-2">⚠️ Wachtwoord voldoet niet:</p>
+            <ul class="text-red-800 space-y-1 text-sm">
+              ${issues.map(issue => `<li>${issue}</li>`).join('')}
+            </ul>
+            <p class="text-red-700 mt-3 text-sm">Probeer opnieuw!</p>
+          </div>
+        `;
+        return;
+      }
+
+      // Succesvol - ga naar MFA vraag
+      feedback.innerHTML = `
+        <div class="bg-green-100 border-l-4 border-green-500 p-4 rounded">
+          <p class="font-bold text-green-900">✅ Prima! Dit wachtwoord voldoet aan alle vereisten!</p>
+        </div>
+      `;
+
+      setTimeout(() => {
+        window.module2TestState.stage = 'mfa';
+        render();
+      }, 1500);
+    }
+
+    function answerMFA(answer) {
+      const feedback = document.getElementById('mfaFeedback');
+      const options = document.getElementById('mfaOptions');
+
+      if (options) {
+        [...options.querySelectorAll('button')].forEach(btn => btn.disabled = true);
+      }
+
+      if (answer === 'correct') {
+        feedback.innerHTML = `
+          <div class="bg-green-100 border-l-4 border-green-500 p-4 rounded mb-4">
+            <p class="font-bold text-green-900">✅ JUIST!</p>
+            <p class="text-green-800 mt-2">MFA = Minstens 2 manieren jezelf bewijzen. Dit verhoogt veiligheid enorm!</p>
+          </div>
+          <button onclick="completeMFA()" class="w-full bg-green-600 text-white py-3 rounded-lg font-semibold hover:bg-green-700">
+            ✅ Module Afgerond!
+          </button>
+        `;
+      } else {
+        feedback.innerHTML = `
+          <div class="bg-red-100 border-l-4 border-red-500 p-4 rounded">
+            <p class="font-bold text-red-900">❌ Niet juist</p>
+            <p class="text-red-800 mt-2">MFA staat voor Multi-Factor Authentication. Het betekent minstens 2 manieren jezelf bewijzen (bijv. wachtwoord + code op je telefoon).</p>
+            <button onclick="resetMFAQuestion()" class="mt-3 w-full bg-orange-600 text-white py-2 rounded-lg text-sm hover:bg-orange-700">
+              🔄 Opnieuw Proberen
+            </button>
+          </div>
+        `;
+      }
+    }
+
+    function resetMFAQuestion() {
+      window.module2TestState.stage = 'mfa';
+      render();
+    }
+
+    function completeMFA() {
+      completeModule(2);
+    }
+
+    function markVideoWatched() {
+      if (window.module1VideoState) {
+        window.module1VideoState.watched = true;
+        render();
+      }
+    }
+
+    function answerQuestion(idx) {
+      const q = testSession.questions[testSession.currentIndex];
+      const correct = idx === q.correct;
+      testSession.answers.push({ module: q.module, correct });
+
+      const options = document.getElementById('options');
+      options.innerHTML = '';
+      document.querySelectorAll('#options button').forEach(btn => btn.disabled = true);
+
+      const feedback = document.getElementById('feedback');
+      feedback.innerHTML = `
+        <div class="${correct ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'} p-4 rounded-lg mb-4">
+          ${correct ? '✅ Correct!' : '❌ Niet juist'}
+        </div>
+        <p class="text-slate-700 mb-4">${q.fb}</p>
+        <button onclick="nextQuestion()" class="bg-sky-600 text-white px-6 py-2 rounded-lg">
+          ${testSession.currentIndex < testSession.questions.length - 1 ? 'Volgende →' : 'Resultaten →'}
+        </button>
+      `;
+    }
+
+    function nextQuestion() {
+      testSession.currentIndex++;
+      render();
+    }
+
+    function showCertificate() {
+      appState = 'certificate';
+      render();
+    }
+
+    // RENDER
+    function render() {
+      const html = (() => {
+        switch(appState) {
+          case 'welcome': return renderWelcome();
+          case 'choice': return renderChoice();
+          case 'learn': return renderLearning();
+          case 'module': return renderModule();
+          case 'test': return renderTest();
+          case 'certificate': return renderCertificate();
+          default: return renderWelcome();
+        }
+      })();
+
+      document.getElementById('app').innerHTML = html;
+    }
+
+    // INIT
+    async function init() {
+      if (window.elementSdk) {
+        window.elementSdk.init({
+          defaultConfig,
+          onConfigChange: (newConfig) => {
+            config = { ...defaultConfig, ...newConfig };
+            render();
+          },
+          mapToCapabilities: () => ({ recolorables: [], borderables: [], fontEditable: undefined, fontSizeable: undefined }),
+          mapToEditPanelValues: () => new Map([['main_title', config.main_title], ['gemeente_naam', config.gemeente_naam], ['welcome_text', config.welcome_text]])
+        });
+      }
+
+      if (window.dataSdk) {
+        await window.dataSdk.init({
+          onDataChanged: (data) => {
+            if (data.length > 0 && !currentUser) {
+              currentUser = data[0];
+              appState = 'choice';
+              render();
+            }
+          }
+        });
+      }
+
+      render();
+    }
+
+    init();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9d80b5c29424605a',t:'MTc3Mjc5MzI4OC4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
